@@ -447,9 +447,19 @@ engine::runtime::TaskRequest build_request_from_json(
     // A Speaker Inversion embedding goes to the model as its
     // speaker_embedding_path request option, set once the options exist below.
     std::optional<std::filesystem::path> speaker_embedding_path;
+    // Speaker fields may also sit in a nested "irodori" object, as in
+    // Irodori-TTS-Server requests; the top level wins.
+    const auto * irodori_fields = value.find("irodori");
+    auto speaker_value = [&](const char * key) -> const engine::io::json::Value * {
+        const auto * field = value.find(key);
+        if ((field == nullptr || field->is_null()) && irodori_fields != nullptr && irodori_fields->is_object()) {
+            field = irodori_fields->find(key);
+        }
+        return (field == nullptr || field->is_null()) ? nullptr : field;
+    };
     for (const char * key : {"voice_ref", "ref_wav"}) {
-        const auto * ref = value.find(key);
-        if (ref == nullptr || ref->is_null()) {
+        const auto * ref = speaker_value(key);
+        if (ref == nullptr) {
             continue;
         }
         if (ref->is_string()) {
@@ -467,8 +477,8 @@ engine::runtime::TaskRequest build_request_from_json(
         has_voice = true;
     }
     for (const char * key : {"speaker_embedding", "ref_embed"}) {
-        if (const auto embedding = json_optional_string(value, key)) {
-            speaker_embedding_path = resolve_case_path(base_dir, *embedding);
+        if (const auto * embedding = speaker_value(key); embedding != nullptr) {
+            speaker_embedding_path = resolve_case_path(base_dir, embedding->as_string());
         }
     }
 
