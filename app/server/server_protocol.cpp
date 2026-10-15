@@ -178,6 +178,9 @@ read_speech_request(const Value &body, const SpeechRequestContext &context) {
                          "duration_seconds");
     add_option_from_json(request.options, *irodori_obj, "duration_scale",
                          "duration_scale");
+    add_option_from_json(request.options, *irodori_obj, "normalize_db",
+                         "normalize_db");
+    add_option_from_json(request.options, *irodori_obj, "volume", "volume");
   }
 
   add_option_from_json(request.options, body, "seed", "seed");
@@ -203,6 +206,8 @@ read_speech_request(const Value &body, const SpeechRequestContext &context) {
                        "text_guidance_scale");
   add_option_from_json(request.options, body, "cfg_scale_speaker",
                        "speaker_guidance_scale");
+  add_option_from_json(request.options, body, "normalize_db", "normalize_db");
+  add_option_from_json(request.options, body, "volume", "volume");
   const auto *instruct = body.find("instruct");
   const auto *instructions = body.find("instructions");
   if (instruct != nullptr && instructions != nullptr) {

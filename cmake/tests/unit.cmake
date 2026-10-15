@@ -835,3 +835,6 @@ target_compile_definitions(korean_hangul_test PRIVATE UTF8PROC_STATIC)
 if(MSVC)
     target_compile_options(korean_hangul_test PRIVATE /utf-8)
 endif()
+
+# audio_post_process (fork: per-request normalize_db / volume)
+add_engine_test(audio_post_process_test tests/unittests/test_audio_post_process.cpp)
