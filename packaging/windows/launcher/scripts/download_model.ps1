@@ -34,7 +34,8 @@ function Show-ModelList {
   }
   Write-Host ""
   Write-Host "  * default (what start_server.bat uses for test_tts.bat and the API examples)"
-  Write-Host "  Irodori-TTS v4 Large has no download; convert_v4_large.bat makes it from the original."
+  Write-Host "  Irodori-TTS v5 Small, v5 Small MF and v4 Large have no download; convert_model.bat makes"
+  Write-Host "  them from the original checkpoints."
 }
 
 function Resolve-Selection([string[]]$items) {

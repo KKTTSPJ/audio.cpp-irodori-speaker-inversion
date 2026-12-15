@@ -3,8 +3,9 @@
 #   voice = a file name (without extension) in the voices folder: a .wav reference or a
 #           .speaker.safetensors Speaker Inversion embedding. Without it, no reference is used.
 #   -Model = the "id" of an Irodori-TTS model in server_config.json; by default "irodori-tts",
-#            or else the first Irodori-TTS text-to-speech model there.
-param([string]$Text = "", [string]$Voice = "", [string]$Model = "")
+#            or else the first Irodori-TTS text-to-speech model there (v3/v4, then v5).
+#   -Style = a style caption (Irodori-TTS v5 only, e.g. how fast or how emotional).
+param([string]$Text = "", [string]$Voice = "", [string]$Model = "", [string]$Style = "")
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -29,13 +30,15 @@ if ($Text -eq "") {
   $Text = [regex]::Unescape('\u3053\u3093\u306b\u3061\u306f\u3002\u3053\u308c\u306f\u97f3\u58f0\u5408\u6210\u306e\u30c6\u30b9\u30c8\u3067\u3059\u3002')
 }
 if ($Model -eq "") {
-  $tts = @($settings.models | Where-Object { $_.family -eq "irodori_tts" -and $_.task -eq "tts" })
+  $tts = @($settings.models | Where-Object { $_.family -eq "irodori_tts" -and $_.task -eq "tts" }) +
+         @($settings.models | Where-Object { $_.family -eq "irodori_tts_v5" -and $_.task -eq "tts" })
   $preferred = @($tts | Where-Object { $_.id -eq "irodori-tts" })
   if ($preferred.Count -gt 0) { $Model = $preferred[0].id }
   elseif ($tts.Count -gt 0) { $Model = $tts[0].id }
   else { Fail "server_config.json has no Irodori-TTS text-to-speech model. Run download_model.bat, then start_server.bat." }
 }
 $body = [ordered]@{ model = $Model; input = $Text; response_format = "wav" }
+if ($Style -ne "") { $body.options = [ordered]@{ style_instruct = $Style } }
 if ($Voice -ne "") {
   # The server silently falls back to no reference for an unknown voice name, so check first.
   $voiceDir = if ($settings.voice_dir) { $settings.voice_dir -replace '/', '\' } else { Join-Path $root "voices" }

@@ -77,6 +77,31 @@ if ($versionText -match '^audio\.cpp (\d+)\.(\d+)\.(\d+)(\S*)') {
 }
 $sessionDefaultsKey = if ($isAfterV092) { "default_session_options" } else { "session_option_defaults" }
 
+# Irodori-TTS v5 is a family of its own from upstream v0.9.8 on.
+$hasV5 = ($null -ne $numericVersion) -and ($numericVersion -ge [version]"0.9.8")
+
+# Options that bound peak memory (README_launcher.txt).
+$memoryOptions = [ordered]@{
+  "irodori_tts.mem_saver" = "true"
+  "irodori_tts.condition_graph_arena_mb" = "64"
+  "irodori_tts.rf_graph_arena_mb" = "128"
+  "irodori_tts.codec_graph_arena_mb" = "128"
+  "irodori_tts.codec_decode_chunk_steps" = "100"
+  "irodori_tts.codec_encode_chunk_steps" = "100"
+  "irodori_tts.codec_weight_type" = "f16"
+}
+# The same for Irodori-TTS v5. Without them a 40 s line takes about 10 GB of GPU memory; with them
+# about 2.5 GB, at the same speed (measured with v5 Small Q8_0).
+$memoryOptionsV5 = [ordered]@{
+  "irodori_tts_v5.mem_saver" = "true"
+  "irodori_tts_v5.condition_graph_arena_mb" = "64"
+  "irodori_tts_v5.rf_graph_arena_mb" = "128"
+  "irodori_tts_v5.codec_graph_arena_mb" = "128"
+  "irodori_tts_v5.codec_decode_chunk_steps" = "100"
+  "irodori_tts_v5.codec_encode_chunk_steps" = "100"
+  "irodori_tts_v5.codec_weight_type" = "f16"
+}
+
 New-Item -ItemType Directory -Force -Path $voiceDir | Out-Null
 
 if (-not (Test-Path -LiteralPath $config)) {
@@ -103,16 +128,6 @@ if (-not (Test-Path -LiteralPath $config)) {
     $threads = [int](@(Get-CimInstance Win32_Processor) | Measure-Object NumberOfCores -Sum).Sum
     if ($threads -lt 1) { $threads = [Environment]::ProcessorCount }
   }
-  # Options that bound peak memory (README_launcher.txt).
-  $memoryOptions = [ordered]@{
-    "irodori_tts.mem_saver" = "true"
-    "irodori_tts.condition_graph_arena_mb" = "64"
-    "irodori_tts.rf_graph_arena_mb" = "128"
-    "irodori_tts.codec_graph_arena_mb" = "128"
-    "irodori_tts.codec_decode_chunk_steps" = "100"
-    "irodori_tts.codec_encode_chunk_steps" = "100"
-    "irodori_tts.codec_weight_type" = "f16"
-  }
   $cfg = [ordered]@{
     host = "127.0.0.1"
     port = $Port
@@ -128,7 +143,10 @@ if (-not (Test-Path -LiteralPath $config)) {
   }
   if ($isV090Fork) {
     if ($hasModelManager) { $cfg.ui_management = $isAfterV092 }
-    $cfg[$sessionDefaultsKey] = $memoryOptions
+    $defaults = [ordered]@{}
+    foreach ($k in $memoryOptions.Keys) { $defaults[$k] = $memoryOptions[$k] }
+    if ($hasV5) { foreach ($k in $memoryOptionsV5.Keys) { $defaults[$k] = $memoryOptionsV5[$k] } }
+    $cfg[$sessionDefaultsKey] = $defaults
   } else {
     foreach ($entry in $modelEntries) {
       if ($entry.family -eq "irodori_tts") { $entry.session_options = $memoryOptions }
@@ -158,6 +176,19 @@ foreach ($m in (Get-DownloadedLauncherModels $root)) {
   $added += New-ModelEntry $m
 }
 if ($added.Count -gt 0) {
+  $v5Note = $false
+  if (@($added | Where-Object { $_.family -eq "irodori_tts_v5" }).Count -gt 0) {
+    $defaultsKey = @("default_session_options", "session_option_defaults" | Where-Object { Has-Property $settings $_ })[0]
+    if ($null -ne $defaultsKey) {
+      $defaults = $settings.$defaultsKey
+      if (-not (Has-Property $defaults "irodori_tts_v5.mem_saver")) {
+        foreach ($k in $memoryOptionsV5.Keys) { $defaults | Add-Member -NotePropertyName $k -NotePropertyValue $memoryOptionsV5[$k] }
+        $v5Note = $true
+      }
+    } else {
+      foreach ($entry in @($added | Where-Object { $_.family -eq "irodori_tts_v5" })) { $entry.session_options = $memoryOptionsV5 }
+    }
+  }
   $backup = "$config.bak-" + (Get-Date -Format "yyyyMMdd-HHmmss")
   Copy-Item -LiteralPath $config -Destination $backup
   $settings.models = @($configured + $added)
@@ -174,6 +205,7 @@ if ($added.Count -gt 0) {
   }
   [IO.File]::WriteAllText($config, ($settings | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false))
   Write-Host ("Added to server_config.json: " + (($added | ForEach-Object { $_.id }) -join ", ")) -ForegroundColor Green
+  if ($v5Note) { Write-Host "  Also added the memory options of Irodori-TTS v5 to $defaultsKey." -ForegroundColor Green }
   if ($lazyNote) {
     Write-Host ("  Also set" + $lazyNote + " (models load on first use, one at a time).") -ForegroundColor Green
   }

@@ -1,5 +1,5 @@
 # huggingface.ps1 - downloads files from Hugging Face and checks them against the repository's
-# file list. Dot-sourced by download_model.ps1 and convert_v4_large.ps1.
+# file list. Dot-sourced by download_model.ps1 and convert_model.ps1.
 
 # The files of a repository at a revision, from the Hugging Face API (path, size, lfs.oid = SHA256
 # for LFS files, oid = git blob SHA-1 for the others). $Folder limits it to one folder;

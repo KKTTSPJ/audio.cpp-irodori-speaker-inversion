@@ -1,5 +1,5 @@
 # models.ps1 - the models the launcher can download (download_model.ps1) or convert
-# (convert_v4_large.ps1) and add to server_config.json (start_server.ps1). Dot-sourced by all three.
+# (convert_model.ps1) and add to server_config.json (start_server.ps1). Dot-sourced by all three.
 #
 # Files land where upstream's model manager puts the same packages (models\<target directory>\<file>,
 # as in model_specs\*.json), so the WebUI's model management sees them as installed too.
@@ -88,10 +88,12 @@ $LauncherModels = @(
              "  Details: https://huggingface.co/Aratako/MioCodec-25Hz-44.1kHz-v2") + $vcEthics))
 )
 
-# Irodori-TTS v4 Large has no published GGUF: its text encoder comes from Gemma, so the Gemma Terms
-# of Use apply. convert_v4_large.ps1 downloads the original checkpoint and the DACVAE codec at
-# these revisions and converts them with audiocpp_gguf.exe. "Type" is the --type of the conversion.
-$LargeSource = [pscustomobject]@{ Repo = "Aratako/Irodori-TTS-v4-Large"; Revision = "2e0c55428ce97268a507f1feeb2478f8d9148e8b" }
+# Checkpoints without a published GGUF. convert_model.ps1 downloads the original checkpoint and the
+# DACVAE codec at these revisions into sources\ and converts them with audiocpp_gguf.exe, the way the
+# repository's tools/gguf/irodori_tts*/ scripts do. "Files" lists what to download (all files of the
+# repository when empty); "V5" says whether the checkpoint must be a v5 one (config with prefix_dim).
+#   v4 Large: its text encoder comes from Gemma, so the Gemma Terms of Use apply.
+#   v5 Small / v5 Small MF: MIT with Irodori-TTS's ethical restrictions; no GGUF is published yet.
 $DacvaeSource = [pscustomobject]@{ Repo = "Aratako/Semantic-DACVAE-Japanese-32dim"; Revision = "47376ee24834d7a05a48ebabfe3cde29b3c5e214"
                                    File = "weights.pth" }
 $largeNotice = @(
@@ -102,23 +104,68 @@ $largeNotice = @(
   $irodoriNotice[1], $irodoriNotice[2], $irodoriNotice[3],
   "  Details: https://huggingface.co/Aratako/Irodori-TTS-v4-Large",
   "  Gemma Terms of Use: https://ai.google.dev/gemma/terms")
+$v5Files = @("model.safetensors", "tokenizer/tokenizer.json", "tokenizer/tokenizer_config.json", "README.md")
 
-function New-ConvertedModel([string]$Type, [string]$Title, [double]$SizeGB, [string]$Id, [string]$LocalPath,
-                            [bool]$IsDefault = $false) {
-  $m = New-LauncherModel "irodori-v4-large-$($Type -replace '_', '')" $Title "Text to speech (Irodori-TTS)" $SizeGB `
-    $Id "irodori_tts" "tts" $LargeSource.Repo $LargeSource.Revision "" $LocalPath "Gemma Terms of Use" $largeNotice $true $IsDefault
+function New-ConvertSource([string]$Key, [string]$Name, [string]$Repo, [string]$Revision, [string]$Family,
+                           [string]$Folder, [string[]]$Files, [bool]$V5, [double]$CheckpointGB,
+                           [string]$License, [string[]]$Notice, [bool]$NeedsConsent) {
+  return [pscustomobject]@{
+    Key = $Key; Name = $Name; Repo = $Repo; Revision = $Revision; Family = $Family; Folder = $Folder; Files = $Files
+    V5 = $V5; CheckpointGB = $CheckpointGB; License = $License; Notice = $Notice; NeedsConsent = $NeedsConsent
+  }
+}
+
+$ConvertSources = @(
+  (New-ConvertSource "v5-small" "Irodori-TTS v5 Small" "Aratako/Irodori-TTS-v5-Small" "5711efc30245cec9d40568fecca4a3f209fb982c" `
+    "irodori_tts_v5" "Irodori-TTS-v5-Small" $v5Files $true 4.75 "MIT, ethical restrictions" `
+    ($irodoriNotice[0..3] + "  Details: https://huggingface.co/Aratako/Irodori-TTS-v5-Small") $false),
+  (New-ConvertSource "v5-small-mf" "Irodori-TTS v5 Small MF" "Aratako/Irodori-TTS-v5-Small-MF" "4008088882c6433730f3c484fe9ab7f591a23e02" `
+    "irodori_tts_v5" "Irodori-TTS-v5-Small-MF" $v5Files $true 4.78 "MIT, ethical restrictions" `
+    ($irodoriNotice[0..3] + "  Details: https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF") $false),
+  (New-ConvertSource "v4-large" "Irodori-TTS v4 Large" "Aratako/Irodori-TTS-v4-Large" "2e0c55428ce97268a507f1feeb2478f8d9148e8b" `
+    "irodori_tts" "Irodori-TTS-v4-Large" @() $false 13.0 "Gemma Terms of Use" $largeNotice $true)
+)
+
+function Get-ConvertSource([string]$key) {
+  return @($ConvertSources | Where-Object { $_.Key -eq $key })[0]
+}
+
+# "Type" is the --type of the conversion. Each type has a folder of its own (one GGUF per folder).
+function New-ConvertedModel([string]$Source, [string]$Type, [string]$Title, [double]$SizeGB, [string]$Id,
+                            [string]$LocalPath, [bool]$IsDefault = $false) {
+  $s = Get-ConvertSource $Source
+  $key = if ($Source -eq "v4-large") { "irodori-v4-large-$($Type -replace '_', '')" } else { "irodori-$Source-$($Type -replace '_', '')" }
+  $m = New-LauncherModel $key $Title "Text to speech (Irodori-TTS)" $SizeGB `
+    $Id $s.Family "tts" $s.Repo $s.Revision "" $LocalPath $s.License $s.Notice $s.NeedsConsent $IsDefault
   $m | Add-Member -NotePropertyName Type -NotePropertyValue $Type
+  $m | Add-Member -NotePropertyName Source -NotePropertyValue $Source
   return $m
 }
 
 $ConvertedModels = @(
-  (New-ConvertedModel "q8_0" "Irodori-TTS v4 Large, GGUF Q8_0" 4.24 "irodori-tts-v4-large" `
+  (New-ConvertedModel "v5-small" "q8_0" "Irodori-TTS v5 Small, GGUF Q8_0" 1.92 "irodori-tts-v5" `
+    "Irodori-TTS-v5-Small-GGUF\irodori-tts-v5-small-q8_0.gguf" $true),
+  (New-ConvertedModel "v5-small" "q6_k" "Irodori-TTS v5 Small, GGUF Q6_K" 1.69 "irodori-tts-v5-q6_k" `
+    "Irodori-TTS-v5-Small-GGUF-q6_k\irodori-tts-v5-small-q6_k.gguf"),
+  (New-ConvertedModel "v5-small" "q5_k" "Irodori-TTS v5 Small, GGUF Q5_K" 1.57 "irodori-tts-v5-q5_k" `
+    "Irodori-TTS-v5-Small-GGUF-q5_k\irodori-tts-v5-small-q5_k.gguf"),
+  (New-ConvertedModel "v5-small" "q4_k" "Irodori-TTS v5 Small, GGUF Q4_K" 1.45 "irodori-tts-v5-q4_k" `
+    "Irodori-TTS-v5-Small-GGUF-q4_k\irodori-tts-v5-small-q4_k.gguf"),
+  (New-ConvertedModel "v5-small-mf" "q8_0" "Irodori-TTS v5 Small MF, GGUF Q8_0" 1.93 "irodori-tts-v5-mf" `
+    "Irodori-TTS-v5-Small-MF-GGUF\irodori-tts-v5-small-mf-q8_0.gguf" $true),
+  (New-ConvertedModel "v5-small-mf" "q6_k" "Irodori-TTS v5 Small MF, GGUF Q6_K" 1.70 "irodori-tts-v5-mf-q6_k" `
+    "Irodori-TTS-v5-Small-MF-GGUF-q6_k\irodori-tts-v5-small-mf-q6_k.gguf"),
+  (New-ConvertedModel "v5-small-mf" "q5_k" "Irodori-TTS v5 Small MF, GGUF Q5_K" 1.58 "irodori-tts-v5-mf-q5_k" `
+    "Irodori-TTS-v5-Small-MF-GGUF-q5_k\irodori-tts-v5-small-mf-q5_k.gguf"),
+  (New-ConvertedModel "v5-small-mf" "q4_k" "Irodori-TTS v5 Small MF, GGUF Q4_K" 1.46 "irodori-tts-v5-mf-q4_k" `
+    "Irodori-TTS-v5-Small-MF-GGUF-q4_k\irodori-tts-v5-small-mf-q4_k.gguf"),
+  (New-ConvertedModel "v4-large" "q8_0" "Irodori-TTS v4 Large, GGUF Q8_0" 4.24 "irodori-tts-v4-large" `
     "Irodori-TTS-v4-Large-GGUF\irodori-tts-v4-large-q8_0.gguf" $true),
-  (New-ConvertedModel "q6_k" "Irodori-TTS v4 Large, GGUF Q6_K" 3.63 "irodori-tts-v4-large-q6_k" `
+  (New-ConvertedModel "v4-large" "q6_k" "Irodori-TTS v4 Large, GGUF Q6_K" 3.63 "irodori-tts-v4-large-q6_k" `
     "Irodori-TTS-v4-Large-GGUF-q6_k\irodori-tts-v4-large-q6_k.gguf"),
-  (New-ConvertedModel "q5_k" "Irodori-TTS v4 Large, GGUF Q5_K" 3.30 "irodori-tts-v4-large-q5_k" `
+  (New-ConvertedModel "v4-large" "q5_k" "Irodori-TTS v4 Large, GGUF Q5_K" 3.30 "irodori-tts-v4-large-q5_k" `
     "Irodori-TTS-v4-Large-GGUF-q5_k\irodori-tts-v4-large-q5_k.gguf"),
-  (New-ConvertedModel "q4_k" "Irodori-TTS v4 Large, GGUF Q4_K" 2.98 "irodori-tts-v4-large-q4_k" `
+  (New-ConvertedModel "v4-large" "q4_k" "Irodori-TTS v4 Large, GGUF Q4_K" 2.98 "irodori-tts-v4-large-q4_k" `
     "Irodori-TTS-v4-Large-GGUF-q4_k\irodori-tts-v4-large-q4_k.gguf")
 )
 

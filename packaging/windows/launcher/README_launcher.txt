@@ -29,15 +29,18 @@ Files
 -----
   start_server.bat      start the server (options: -NoBrowser, -Port <n> for the first run)
   download_model.bat    download models (options: -List, -Model 1,6, -Yes, -AcceptLicense)
-  convert_v4_large.bat  make Irodori-TTS v4 Large, which has no download (see below;
-                        options: -List, -Type 1  or  -Type q8_0,q4_k, -Yes,
-                        -AcceptLicense, -DeleteSource)
+  convert_model.bat     make the Irodori-TTS models that have no download: v5 Small,
+                        v5 Small MF and v4 Large (see below; options: -List,
+                        -Model v5-small / v5-small-mf / v4-large, -Type 1  or
+                        -Type q8_0,q4_k, -Yes, -AcceptLicense, -DeleteSource)
+  convert_v4_large.bat  the same as convert_model.bat -Model v4-large
   test_tts.bat         test request: test_tts.bat ["text"] [voice] [-Model <id>]
+                        [-Style "style caption" (v5 only)]
   voices\               reference voices (.wav) and Speaker Inversion embeddings
                         (.speaker.safetensors); see voices\README.txt
   scripts\              the PowerShell scripts called by the .bat files
                         (scripts\models.ps1 lists the models)
-  sources\              made by convert_v4_large.bat: the original files it converts
+  sources\              made by convert_model.bat: the original files it converts
 
 Models
 ------
@@ -70,11 +73,38 @@ models\Irodori-TTS-v4.1-Anime-GGUF) so that they do not show under the name of
 v4.1 Small; the WebUI shows them as "Irodori-TTS (irodori-tts-mf)" and
 "Irodori-TTS (irodori-tts-anime)".
 
-Irodori-TTS v4 Large (convert_v4_large.bat)
+Irodori-TTS v5 Small and v5 Small MF (convert_model.bat)
+  Irodori-TTS v5 (MIT, with the same ethical restrictions) has no GGUF to
+  download yet. convert_model.bat downloads the original checkpoint
+  (huggingface.co/Aratako/Irodori-TTS-v5-Small or -v5-Small-MF, 4.8 GB each)
+  and the DACVAE codec (0.4 GB, shared with v4 Large) into sources\ and converts
+  them with audiocpp_gguf.exe, in about a minute per type:
+     v5 Small                                  v5 Small MF
+     Q8_0 (default) 1.92 GB  id irodori-tts-v5     1.93 GB  id irodori-tts-v5-mf
+     Q6_K           1.69 GB  id irodori-tts-v5-q6_k   1.70 GB  id irodori-tts-v5-mf-q6_k
+     Q5_K           1.57 GB  id irodori-tts-v5-q5_k   1.58 GB  id irodori-tts-v5-mf-q5_k
+     Q4_K           1.45 GB  id irodori-tts-v5-q4_k   1.46 GB  id irodori-tts-v5-mf-q4_k
+  (folders models\Irodori-TTS-v5-Small-GGUF, ...-GGUF-q6_k and so on; the
+  k-quant files stay large because the codec and some weights remain 8-bit).
+  It needs a v0.9.8 or later binary package. v5 differs from v4:
+  - Text can carry tags: free-form [...] tags for delivery and sounds
+    ([calm, measured narration], [laughs]) and scoped tags such as
+    <whisper>...</whisper>. Without any tag the reading tends to be flat.
+  - The voice comes from one source: a reference WAV, a Speaker Inversion
+    embedding, or a voice caption ("instructions" in the API). A style caption
+    (request option "style_instruct"; test_tts.bat -Style) combines with any of
+    them. Emojis are no longer control tokens.
+  - v5 Small MF generates in 4 steps instead of 40 and does not take a voice
+    caption (the request is rejected).
+  - Up to 60 s per request; longer text is split by "text_chunk_size".
+  Speaker Inversion embeddings made for v4 load with v5 (same size) but were
+  trained for v4's model; make new ones for v5 for a faithful voice.
+
+Irodori-TTS v4 Large (convert_model.bat -Model v4-large, or convert_v4_large.bat)
   The largest Irodori-TTS (3.3B parameters, against 0.6B of v4.1 Small) has no
   GGUF to download: its text and caption encoder is derived from Google's
   T5Gemma 2, so the Gemma Terms of Use apply to it and to files made from it.
-  convert_v4_large.bat downloads the original checkpoint
+  convert_model.bat downloads the original checkpoint
   (huggingface.co/Aratako/Irodori-TTS-v4-Large) and the DACVAE codec
   (Aratako/Semantic-DACVAE-Japanese-32dim), about 13.6 GB, into sources\,
   shows the terms (type "agree", or pass -AcceptLicense), and converts them
@@ -99,7 +129,8 @@ Irodori-TTS v4 Large (convert_v4_large.bat)
 Each model keeps the license of its original release; download_model.bat shows
 it before downloading. Note especially:
   - Irodori-TTS: MIT with ethical restrictions (no voice cloning without consent,
-    no deepfakes). The same applies to voice conversion. v4 Large: the Gemma
+    no deepfakes); v5 Small and v5 Small MF too. The same applies to voice
+    conversion. v4 Large: the Gemma
     Terms of Use and Prohibited Use Policy, and the same ethical restrictions.
   - CrisperWhisper 2.0: the model AND its transcripts are for NON-COMMERCIAL use
     only. download_model.bat asks you to type "agree" (or pass -AcceptLicense).
@@ -141,10 +172,13 @@ read; older packages put them under "session_options" of the model):
   "irodori_tts.codec_weight_type": "f16"          codec weights in F16
 
 With them, GPU memory stays at about 2 GB for short and long requests alike
-(Irodori-TTS v4, RTX 5060 Ti; without them a 26 s output needed 6.2 GB). The
+(Irodori-TTS v4, RTX 5060 Ti; without them a 26 s output needed 6.2 GB). For
+Irodori-TTS v5 the same options are written with the prefix "irodori_tts_v5."
+(v0.9.8 packages and later; added to an older server_config.json when a v5
+model is added): about 2.5 GB instead of 9.9 GB for a 42 s output. The
 difference in the output is very small. If you have enough memory and want the
 same behaviour as upstream audio.cpp, delete these three lines and restart the
-server. They apply to every Irodori-TTS model and to no other model. Details
+server. They apply to every Irodori-TTS model of their family and to no other model. Details
 (English and Japanese): docs/irodori_codec_chunked_decode.md in the repository.
 
 Reference audio longer than the model's limit (120 s for v4, 30 s for v3) is
@@ -198,7 +232,7 @@ Troubleshooting
 ---------------
   "a DLL is missing"         extract the cudart zip into the same folder (CUDA build)
   "No model found"           run download_model.bat
-  "audiocpp_gguf.exe was not found"  convert_v4_large.bat needs a newer binary package
+  "audiocpp_gguf.exe was not found"  convert_model.bat needs a newer binary package
   "already running"          a server is already using the port; the browser is opened for it
   "already has a model with id"  an entry in server_config.json uses that id for another
                              file; rename one of them, or add the model yourself
@@ -235,7 +269,8 @@ audiocpp_server.exe を、設定ファイルを手で書かずに Irodori-TTS �
            500M v3、600M v3 VoiceDesign（WebUI の「声のデザイン」タブ））
     6〜8   音声認識（Qwen3-ASR 0.6B / 1.7B、CrisperWhisper 2.0）
     9〜11  声質変換（MeanVC2、Seed-VC、MioCodec）
-  Irodori-TTS v4 Large は取得ではなく convert_v4_large.bat で作ります（下記）。
+  Irodori-TTS v5 Small・v5 Small MF・v4 Large は取得ではなく convert_model.bat で作ります
+  （下記。convert_v4_large.bat は convert_model.bat -Model v4-large と同じ）。
   Irodori-TTS v4.1 Small MeanFlow は v4.1 Small を蒸留したモデルで、40 ステップではなく
   4 ステップ（既定）で生成するので速くなります。声はそのまま使えます。リクエストの
   "num_inference_steps" はこのモデルにも効くので、送らないでください。他のモデル向けの値
@@ -244,11 +279,29 @@ audiocpp_server.exe を、設定ファイルを手で書かずに Irodori-TTS �
   と同じ名前で表示されないよう専用のフォルダ（models\Irodori-TTS-v4.1-Small-MF-GGUF、
   models\Irodori-TTS-v4.1-Anime-GGUF）に置くので、WebUI では「Irodori-TTS (irodori-tts-mf)」
   「Irodori-TTS (irodori-tts-anime)」と表示されます。
-  Irodori-TTS v4 Large（convert_v4_large.bat）
+  Irodori-TTS v5 Small・v5 Small MF（convert_model.bat）
+    Irodori-TTS v5（MIT、倫理上の制限は同じ）には、まだ GGUF の配布がありません。
+    convert_model.bat が元のチェックポイント（huggingface.co/Aratako/Irodori-TTS-v5-Small
+    または -v5-Small-MF、それぞれ 4.8 GB）と DACVAE コーデック（0.4 GB、v4 Large と共用）を
+    sources\ に取得し、audiocpp_gguf.exe で変換します（1 種類 1 分ほど）。種類と id は上の英語の
+    節のとおりです（Q8_0 が既定で 1.92 GB、id irodori-tts-v5 / irodori-tts-v5-mf。Q6_K・Q5_K・
+    Q4_K も選べますが、コーデックと一部の重みが 8 ビットのままなので 1.45 GB までしか
+    小さくなりません）。v0.9.8 以降の本体のパッケージが必要です。v4 との違い:
+    - 本文にタグを書けます。[...] は話し方や音（[calm, measured narration]、[笑い] など）、
+      <whisper>...</whisper> のような範囲のタグもあります。タグが無いと平板な読みに
+      なりやすいです
+    - 声の指定は 1 つだけ: 参照 WAV、Speaker Inversion の埋め込み、声の説明（API の
+      "instructions"）のどれか。話し方の説明（リクエストオプション "style_instruct"、
+      test_tts.bat -Style）はどれとも組み合わせられます。絵文字は制御に使われなくなりました
+    - v5 Small MF は 40 ではなく 4 ステップで生成し、声の説明は受け付けません（エラー）
+    - 1 回の生成は最長 60 秒。長い文は "text_chunk_size" で分割します
+    v4 用に作った Speaker Inversion の埋め込みは v5 でも読み込めます（大きさが同じ）が、
+    v4 のモデル用に学習したものです。v5 で声を正確に再現するには v5 用に作り直してください。
+  Irodori-TTS v4 Large（convert_model.bat -Model v4-large、または convert_v4_large.bat）
     最も大きい Irodori-TTS（33 億パラメーター。v4.1 Small は 6 億）です。テキストと
     caption のエンコーダーが Google の T5Gemma 2 から派生しているため、モデルとそこから
     作ったファイルに Gemma の利用規約が適用され、GGUF の配布はありません。
-    convert_v4_large.bat が元のチェックポイント（huggingface.co/Aratako/Irodori-TTS-v4-Large）
+    convert_model.bat が元のチェックポイント（huggingface.co/Aratako/Irodori-TTS-v4-Large）
     と DACVAE コーデック（Aratako/Semantic-DACVAE-Japanese-32dim）、約 13.6 GB を sources\ に
     取得し、規約を表示したうえで（agree と入力、または -AcceptLicense）、audiocpp_gguf.exe で
     変換します。種類は上の英語の節の 4 つ（1 = Q8_0 が既定。Q6_K・Q5_K・Q4_K は小さく、
@@ -265,7 +318,7 @@ audiocpp_server.exe を、設定ファイルを手で書かずに Irodori-TTS �
     適用されます。
   各モデルは元の公開時のライセンスに従います（取得前に表示します）。特に:
     - Irodori-TTS: MIT（倫理上の制限あり。本人の同意なく声を複製しない、ディープ
-      フェイクを作らない）。声質変換にも同じことが当てはまります。v4 Large は Gemma の
+      フェイクを作らない）。v5 Small・v5 Small MF も同じ。声質変換にも同じことが当てはまります。v4 Large は Gemma の
       利用規約と禁止される使用のポリシー、および同じ倫理上の制限
     - CrisperWhisper 2.0: モデルと、その出力（文字起こし）は「非商用」に限られます。
       取得時に agree と入力する必要があります（または -AcceptLicense）
@@ -296,6 +349,9 @@ server_config.json
   モデルの "session_options" の中）。短文でも長文でも GPU のメモリは約 2 GB にとどまります
   （Irodori-TTS v4、RTX 5060 Ti。無効だと 26 秒の出力で 6.2 GB）。出力の違いはごくわずか
   です。すべての Irodori-TTS のモデルに効き、他のモデルには影響しません。
+  Irodori-TTS v5 には、同じオプションを "irodori_tts_v5." で始まる名前で入れます（v0.9.8 以降の
+  パッケージ。以前の server_config.json には v5 のモデルを追加したときに加えます）。42 秒の
+  出力で GPU のメモリは 9.9 GB から約 2.5 GB になります。
   メモリに余裕があり、上流の audio.cpp と同じ動作にしたい場合は、この 3 行を
   削除してサーバーを再起動してください。詳細（英語・日本語）は
   リポジトリの docs/irodori_codec_chunked_decode.md にあります。

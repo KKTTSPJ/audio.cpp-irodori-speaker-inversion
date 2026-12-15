@@ -10,6 +10,9 @@ API request:  {"model": "irodori-tts", "input": "...", "voice": "name"}
 Test:         test_tts.bat "text" name
 
 If both name.speaker.safetensors and name.wav exist, the embedding is used.
+Irodori-TTS v5 (v0.9.8 packages and later) takes the same files. An embedding
+made for v4 loads with v5, but it was trained for v4's model, so the voice may
+not match; make one for v5 for a faithful voice.
 The WebUI lists both under "Configured voices" (v0.8.2-r4 and later; r3 lists
 only the .wav files). In v0.9.0 to v0.9.2 packages, WebUI model management
 ("ui_management": true in server_config.json) hides them from the WebUI; the
