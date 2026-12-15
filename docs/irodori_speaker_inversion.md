@@ -46,6 +46,11 @@ the sampler's context ([#1168](https://github.com/0xShug0/audio.cpp/pull/1168),
 checkpoints that wrap their state dict, such as the DACVAE codec's
 ([#1174](https://github.com/0xShug0/audio.cpp/pull/1174)).
 
+Upstream v0.9.4 to v0.9.8 added **Irodori-TTS v5 Small and v5 Small MF** as a
+family of their own, `irodori_tts_v5`
+([#1656](https://github.com/0xShug0/audio.cpp/pull/1656)), with Speaker
+Inversion embeddings supported from the start.
+
 Speaker Inversion itself is now part of upstream. This branch builds on it and
 keeps what upstream does not have, for people who use Irodori-TTS: the
 Irodori-TTS-Server compatible request fields and embeddings in the server's
@@ -59,8 +64,8 @@ these can read the changes or check out and build this branch.
 
 | | |
 |---|---|
-| Based on | audio.cpp **`main` at `06c1373`** (2026-11-03, 62 commits after `v0.9.3`). Published as **v0.9.3-r2** (branch `irodori-speaker-inversion/v0.9.3-r2`). See [v0.9.3-r2](#v093-r2). |
-| Previous releases | Branch `irodori-speaker-inversion/v0.9.3` (tag `irodori-speaker-inversion-v0.9.3`) on upstream `v0.9.3`, see [Port to v0.9.3](#port-to-v093); Branch `irodori-speaker-inversion/v0.9.2-r2` (tag `irodori-speaker-inversion-v0.9.2-r2`) on upstream `main` at `ccdbe76`, see [v0.9.2-r2](#v092-r2); branch `irodori-speaker-inversion/v0.9.2` (tag `irodori-speaker-inversion-v0.9.2`) on upstream `v0.9.2`, see [Port to v0.9.2](#port-to-v092). They stay as they are. |
+| Based on | audio.cpp **`main` at `2fbd1e2`** (2026-12-15, 83 commits after `v0.9.8`, 25 after `v0.9.8-mr3-acemusic`). Published as **v0.9.8-r1** (branch `irodori-speaker-inversion/v0.9.8-r1`). See [v0.9.8-r1](#v098-r1). |
+| Previous releases | Branch `irodori-speaker-inversion/v0.9.3-r2` (tag `irodori-speaker-inversion-v0.9.3-r2`) on upstream `main` at `06c1373`, see [v0.9.3-r2](#v093-r2); branch `irodori-speaker-inversion/v0.9.3` (tag `irodori-speaker-inversion-v0.9.3`) on upstream `v0.9.3`, see [Port to v0.9.3](#port-to-v093); Branch `irodori-speaker-inversion/v0.9.2-r2` (tag `irodori-speaker-inversion-v0.9.2-r2`) on upstream `main` at `ccdbe76`, see [v0.9.2-r2](#v092-r2); branch `irodori-speaker-inversion/v0.9.2` (tag `irodori-speaker-inversion-v0.9.2`) on upstream `v0.9.2`, see [Port to v0.9.2](#port-to-v092). They stay as they are. |
 | Older bases | The working branches on upstream `main` between v0.9.1 and v0.9.2, and after v0.9.2 before r2, were not published; see [Port to upstream main](#port-to-upstream-main-after-v091). Branch `irodori-speaker-inversion/v0.9.0` (tag `irodori-speaker-inversion-v0.9.0`) carries the same feature on `v0.9.0`, with this fork's own implementation of the parts that are now upstream. Branch `irodori-speaker-inversion/v0.8.2` (tags `irodori-speaker-inversion-v0.8.2` to `-r4`) carries the same feature on `v0.8.2`, and `irodori-speaker-inversion/v0.5.1` on `release-0.5.1`. They stay as they are; this branch is a port, not a replacement of their history. See [Port to v0.9.1](#port-to-v091) (not published) and [Port to v0.9.0](#port-to-v090). |
 
 ## What this branch changes
@@ -144,6 +149,70 @@ Audio output is identical to r3:
   [packaging/windows/README.md](../packaging/windows/README.md)): scripts that
   download the model, create a server config with the memory options on, and
   start the server with the WebUI. Also published as a release asset of r3 and r4.
+
+### v0.9.8-r1
+
+Rebuilt on upstream `main` at `2fbd1e2`, 427 commits after the base of
+v0.9.3-r2: upstream's releases v0.9.4 to v0.9.8 and `v0.9.8-mr3-acemusic`, and
+25 commits after that. The version string is
+`0.9.8-r1-irodori-speaker-inversion`. For Irodori-TTS, upstream now has:
+
+- [#1656](https://github.com/0xShug0/audio.cpp/pull/1656): **Irodori-TTS v5
+  Small and v5 Small MF**, a separate family `irodori_tts_v5`. v5 adds a
+  style caption next to the voice caption, `[...]` and `<tag>...</tag>`
+  annotations in the text, continuation of preceding audio and up to 60 s per
+  request. Reference audio, a Speaker Inversion embedding or a voice caption
+  sets the voice. No GGUF is published; see the launcher below for making one.
+- [#1593](https://github.com/0xShug0/audio.cpp/pull/1593): the initial noise
+  and the rounding of the predicted length follow Python Irodori-TTS (on the
+  CPU backend the noise is now bit-identical to torch). With
+  [#1429](https://github.com/0xShug0/audio.cpp/pull/1429) and
+  [#1442](https://github.com/0xShug0/audio.cpp/pull/1442), which tokenize the
+  v4 Small text like Python, **v3/v4 output changes for the same seed**: it is
+  a different draw, not a change in quality (we heard none), and lengths can
+  differ by a frame.
+- [#1661](https://github.com/0xShug0/audio.cpp/pull/1661): switching the
+  reference between requests no longer corrupts the speaker encoder's inputs.
+
+Other upstream changes include output gain and peak limiting for the whole
+server or CLI (`--output-gain-db`, `--peak-policy`,
+[#1564](https://github.com/0xShug0/audio.cpp/pull/1564)), 400 responses for
+request errors the caller can fix
+([#1573](https://github.com/0xShug0/audio.cpp/pull/1573)), CORS origin
+allowlists, Unix-domain sockets and new models. This fork's commits are
+carried over; three needed changes:
+
+- The JSON request parser takes upstream's inline `voice_ref`
+  (`{"type": "base64", ...}`, [#1252](https://github.com/0xShug0/audio.cpp/pull/1252))
+  and still routes a `.safetensors` path to the embedding, also inside a
+  nested `irodori` object.
+- The CLI batch path keeps `normalize_db` / `volume` out of upstream's new
+  per-request preparation.
+- `/v1/audio/voices` lists the embeddings of the voice library for
+  `irodori_tts_v5` models too (a new commit). The compatibility fields,
+  `normalize_db` / `volume` and the voice library work with v5 as with v4.
+
+The Windows launcher's new **`convert_model.bat`** makes the unpublished
+models: v5 Small, v5 Small MF and v4 Large (`convert_v4_large.bat` stays as a
+shortcut for v4 Large).
+
+- It downloads the original checkpoint at a fixed revision
+  ([Aratako/Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small),
+  [-v5-Small-MF](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-MF), 4.8 GB
+  each) and the codec, and converts them to Q8_0 (default), Q6_K, Q5_K or Q4_K
+  without Python. The result has the same tensors as upstream's
+  `tools/gguf/irodori_tts_v5/irodori_tts_v5_convert.py` makes.
+- v5 Small Q8_0 is 1.92 GB (id `irodori-tts-v5`, the id of upstream's WebUI
+  catalog); Q4_K is 1.45 GB, because the codec and some weights stay 8-bit.
+- `start_server.bat` adds the launcher's memory options for v5 as well: a 42 s
+  line then needs about 2.5 GB of GPU memory instead of 9.9 GB, at the same
+  speed.
+- `test_tts.bat` takes a style caption (`-Style`) for v5.
+
+An embedding trained for v4 has the same size as one for v5 and loads, but it
+was trained against v4's model: in our listening test it reproduces the voice
+only partly. Train one against v5 for a faithful voice (Python Irodori-TTS has
+`configs/train_v5_small_speaker_inversion.yaml`).
 
 ### v0.9.3-r2
 
@@ -812,6 +881,27 @@ pass. `convert_v4_large.bat` made Q8_0 and Q4_K files whose 1,708 tensors are
 identical to those of `tools/models/convert_irodori_gguf.py`, and both
 generated speech after `start_server.bat` added them.
 
+**v0.9.8-r1.** Built the same way, this branch gives output bit-identical
+to a build of upstream `main` at `2fbd1e2` for the same v4 Small requests
+(no reference, reference WAV, embedding, and embedding with the chunked F16
+codec; CUDA and CPU), so the changes from v0.9.3-r2 come from upstream. The
+compatibility fields, post-processing and streaming give the same responses
+as v0.9.3-r2: the cases that should give the same audio still do, and the
+embedding and WAV cases give the same audio as upstream's CLI with
+`speaker_embedding_file` and `--voice-ref`. The production-style config gives
+the new outputs with about the same GPU memory as before. For v5, the
+original-precision GGUFs on the CPU backend give the same length as Python
+Irodori-TTS and a waveform within 83–85 dB SNR (seven cases: no reference,
+reference audio with a style caption, voice caption, a scoped tag, a v4
+embedding, and v5 Small MF); on CUDA the lengths match and the log-mel cosine
+is 0.9993 or more. (Python Irodori-TTS watermarks its output with SilentCipher;
+the comparison turned that off.) `server_config_test`,
+`server_voice_preset_test`, `audio_post_process_test`,
+`server_parallel_lifecycle_test`, `torch_bin_storage_offset_test` and
+upstream's v5 unit tests pass. The launcher made all four v5 Small types and
+v5 Small MF Q8_0 (one of them from a real download), and they generated speech
+after `start_server.bat` added them.
+
 **v3 embeddings on v4.** An embedding trained against the 500M v3 checkpoint
 loads and runs on v4 Small: both use `speaker_dim = 768`. In a listening test
 on the v0.5.1 branch with the same text, seed and embedding, v3 and v4 sounded
@@ -912,9 +1002,11 @@ one-line notice at the top. The modified files are:
 - `CMakeLists.txt`
 - `README.md` (a note at the top pointing to this fork's documents)
 - `app/cli/main.cpp`, `app/cli/request.cpp`
-- `app/server/config.cpp`, `app/server/config.h`, `app/server/main.cpp`,
+- `app/server/config.cpp`, `app/server/main.cpp`,
   `app/server/parallel_runtime.cpp`, `app/server/runtime.cpp`, `app/server/server_protocol.cpp`
 - `app/workflow/execution.cpp`
+- `cmake/tests/unit.cmake` (registers `audio_post_process_test`)
+- `tests/unittests/test_server_config.cpp` (cases for `session_option_defaults`)
 - `src/models/irodori_tts/session.cpp` (the `irodori_tts.max_ref_seconds` compatibility option)
 - `model_specs/irodori_tts.json` (JSON has no comments, so this file carries
   no notice; it declares the `irodori_tts.max_ref_seconds` session option)
@@ -932,5 +1024,5 @@ New files added by this branch: `include/cuda_msvc_compat.h`, `include/engine/fr
 - [audio.cpp](https://github.com/0xShug0/audio.cpp) by ShugoAI LLC, the base of this fork.
 - [Irodori-TTS](https://github.com/Aratako/Irodori-TTS) by Aratako, the model family and Speaker Inversion training.
 - Development was AI-assisted: the initial implementation with Antigravity (Gemini), and the later
-  fixes, tests, review, curation, the ports to v0.8.2, v0.9.0, v0.9.1, upstream main, v0.9.2, v0.9.2-r2, v0.9.3 and v0.9.3-r2, and the upstream pull requests with Claude. Claude's involvement is also
+  fixes, tests, review, curation, the ports to v0.8.2, v0.9.0, v0.9.1, upstream main, v0.9.2, v0.9.2-r2, v0.9.3, v0.9.3-r2 and v0.9.8-r1, and the upstream pull requests with Claude. Claude's involvement is also
   recorded in each commit's `Co-Authored-By` trailers.
