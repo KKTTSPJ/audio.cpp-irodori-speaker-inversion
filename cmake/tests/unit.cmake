@@ -1,3 +1,4 @@
+# Modified by KKTTSPJ, 2026: Irodori-TTS Speaker Inversion support. See docs/irodori_speaker_inversion.md.
 # Self-contained unit/component tests and existing application contract checks.
 # Model names identify component ownership, not general model-test sections.
 # No pretrained checkpoints, full-model inference, or model benchmarks.
