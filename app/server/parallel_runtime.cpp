@@ -2514,13 +2514,14 @@ HttpResponse ParallelServerState::handle_voices(const HttpRequest & request) con
         }
         if (model_idx != SIZE_MAX) { selected = models_.at(model_idx).get(); }
     }
-    // Speaker Inversion embeddings in voice_dir only work with Irodori-TTS, so list
-    // them only for that family.
+    // Speaker Inversion embeddings in voice_dir only work with Irodori-TTS (v3/v4 and v5), so list
+    // them only for those families.
     bool lists_speaker_embeddings = false;
     if (selected != nullptr) {
         const auto & model = *selected;
         std::shared_lock<std::shared_mutex> metadata_lock(model.metadata_mutex);
-        lists_speaker_embeddings = model.config.family == "irodori_tts";
+        lists_speaker_embeddings =
+            model.config.family == "irodori_tts" || model.config.family == "irodori_tts_v5";
         for (const auto & [name, preset] : model.voice_presets) {
             (void) preset;
             voices.push_back(name);
